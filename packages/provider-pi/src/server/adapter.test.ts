@@ -2661,6 +2661,78 @@ describe("PiAdapter", () => {
   );
 
   piTest(
+    "classifies a terminal Pi model error as a usage limit",
+    Effect.gen(function* () {
+      const { fake, thread } = yield* openPi();
+      const turn = yield* thread.startTurn("Hello pi");
+      yield* fake.takeRequest("prompt");
+      yield* fake.emitAll(
+        pi.assistantError("You've hit your usage limit. Try again in ~15 min."),
+        pi.settled(),
+      );
+      const terminal = yield* turn.awaitTerminal();
+      if (terminal.status !== "failed" || terminal.failure === null) {
+        assert.fail("expected a failed usage-limit turn");
+        return;
+      }
+      assert.equal(terminal.failure.class, "usage_limit");
+      const resetAt = terminal.failure.resetAt;
+      assert.isTrue(typeof resetAt === "string" && Number.isFinite(Date.parse(resetAt)));
+    }),
+  );
+
+  piTest(
+    "keeps a Pi retry in progress and classifies the exhausted limit",
+    Effect.gen(function* () {
+      const { fake, harness, thread } = yield* openPi();
+      const turn = yield* thread.startTurn("Hello pi");
+      yield* fake.takeRequest("prompt");
+      yield* fake.emitAll(
+        pi.agentStart,
+        pi.retryStart(1, 3, 1_000, "You've hit your usage limit. Try again in ~15 min."),
+      );
+      const retry = yield* awaitItem(harness, "error");
+      assert.equal(retry.failure.class, "provider_error");
+      yield* fake.emitAll(
+        pi.retryEnd(3, {
+          success: false,
+          finalError: "You've hit your usage limit. Try again in ~15 min.",
+        }),
+        pi.settled(),
+      );
+      const terminal = yield* turn.awaitTerminal();
+      if (terminal.status !== "failed" || terminal.failure === null) {
+        assert.fail("expected a failed usage-limit turn");
+        return;
+      }
+      assert.equal(terminal.failure.class, "usage_limit");
+      const resetAt = terminal.failure.resetAt;
+      assert.isTrue(typeof resetAt === "string" && Number.isFinite(Date.parse(resetAt)));
+    }),
+  );
+
+  piTest(
+    "classifies a rejected compact that reports a usage limit",
+    Effect.gen(function* () {
+      const { fake, thread } = yield* openPi();
+      const turn = yield* thread.startTurn("/compact");
+      yield* fake.takeRequest("compact");
+      yield* fake.emit({
+        type: "response",
+        command: "compact",
+        success: false,
+        error: "Claude API rate limit reached. Try again later.",
+      });
+      const terminal = yield* turn.awaitTerminal();
+      assert.isTrue(
+        terminal.status === "failed" &&
+          terminal.failure?.class === "usage_limit" &&
+          terminal.failure.resetAt === undefined,
+      );
+    }),
+  );
+
+  piTest(
     "restarts Pi when Stop interrupts a user compact",
     Effect.gen(function* () {
       const { fake, harness, thread } = yield* openPi();

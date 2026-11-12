@@ -70,6 +70,7 @@ import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
 } from "@t3tools/provider-core/server/failure";
+import { failureForPiTerminalMessage } from "./usageLimit.ts";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import {
   findReportedPiModel,
@@ -2616,10 +2617,11 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               turn.reportedModel = `${reportedProvider}/${reportedModelId}`;
             }
             if (recordString(message, "stopReason") === "error" && turn.failure === null) {
-              turn.failure = makeProviderFailure({
-                message: recordString(message, "errorMessage") ?? "Pi reported a model error.",
-                class: "provider_error",
-              });
+              const now = yield* DateTime.now;
+              turn.failure = failureForPiTerminalMessage(
+                recordString(message, "errorMessage") ?? "Pi reported a model error.",
+                DateTime.toEpochMillis(now),
+              );
             }
             addMessageUsage(turn, recordField(message, "usage"));
             // Some providers stream zero usage and report it only on the finished message, whose
@@ -2763,11 +2765,11 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               turn.failure = null;
               return;
             }
-            const failure = makeProviderFailure({
-              message: recordString(event, "finalError") ?? "Pi auto-retry failed.",
-              class: "provider_error",
-              retryable: false,
-            });
+            const failure = failureForPiTerminalMessage(
+              recordString(event, "finalError") ?? "Pi auto-retry failed.",
+              DateTime.toEpochMillis(emittedAt),
+              { retryable: false },
+            );
             const attempt = Math.max(1, Math.trunc(recordNumber(event, "attempt") ?? 1));
             const current = turn.activeProviderRetry;
             const providerRetry = {
@@ -2854,10 +2856,11 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                 return;
               }
               if (!compactTurn.compactionCancelled) {
-                compactTurn.failure = makeProviderFailure({
-                  message: recordString(event, "error") ?? "Pi compact failed.",
-                  class: "provider_error",
-                });
+                const now = yield* DateTime.now;
+                compactTurn.failure = failureForPiTerminalMessage(
+                  recordString(event, "error") ?? "Pi compact failed.",
+                  DateTime.toEpochMillis(now),
+                );
                 if (state !== null) yield* finalizeTurn(state);
                 return;
               }
@@ -2951,10 +2954,11 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                   ? turn
                   : null;
             if (failedTurn !== null) {
-              const failure = makeProviderFailure({
-                message: recordString(event, "error") ?? "Pi rejected the prompt.",
-                class: "provider_error",
-              });
+              const now = yield* DateTime.now;
+              const failure = failureForPiTerminalMessage(
+                recordString(event, "error") ?? "Pi rejected the prompt.",
+                DateTime.toEpochMillis(now),
+              );
               if (failedTurn.adoptedWake && command === "prompt") {
                 failedTurn.rejectedPromptFailure = failure;
                 failedTurn.settleWhenIdle = true;
