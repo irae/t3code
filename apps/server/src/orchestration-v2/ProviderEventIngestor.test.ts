@@ -20,7 +20,9 @@ import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -163,19 +165,24 @@ describe("ProviderEventIngestor plan updates", () => {
                 }) as ServerProvider,
             ),
           ),
-          refreshUsage: Ref.get(nextWindows).pipe(
-            Effect.flatMap((next) => Ref.set(windows, next)),
-            Effect.tap(() =>
-              Effect.sync(() => {
-                refreshes += 1;
-              }),
+          refreshUsage: () =>
+            Ref.get(nextWindows).pipe(
+              Effect.flatMap((next) => Ref.set(windows, next)),
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  refreshes += 1;
+                }),
+              ),
             ),
-          ),
         },
-      } as ProviderInstance;
-      const instances = Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-        getInstance: () => Effect.succeed(undefined),
+      } as unknown as ProviderInstance;
+      const changes = yield* PubSub.unbounded<void>();
+      const instances = Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
+        getInstance: () => Effect.undefined,
         listInstances: Effect.succeed([codex]),
+        listUnavailable: Effect.succeed([]),
+        streamChanges: Stream.empty,
+        subscribeChanges: PubSub.subscribe(changes),
       });
       yield* Effect.gen(function* () {
         const now = yield* DateTime.now;

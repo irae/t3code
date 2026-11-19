@@ -76,6 +76,14 @@ import {
 } from "./mcpExtensionSource.ts";
 import { makePiRpcConnection } from "./rpc.ts";
 
+const localTime = (hour: number) =>
+  DateTime.makeZonedUnsafe(
+    { year: 2026, month: 11, day: 19, hour },
+    { timeZone: DateTime.zoneMakeLocal(), adjustForTimeZone: true },
+  );
+const LOCAL_NOON_MS = DateTime.toEpochMillis(localTime(12));
+const LOCAL_FOUR_PM_ISO = DateTime.formatIso(localTime(16));
+
 const layerTest = AdapterHarness.testLayer();
 const decodeQuestions = Schema.decodeUnknownSync(Schema.Array(OrchestrationV2UserInputQuestion));
 const isProtocolError = Schema.is(ProviderAdapter.ProviderAdapterProtocolError);
@@ -2661,13 +2669,20 @@ describe("PiAdapter", () => {
   );
 
   piTest(
-    "classifies a terminal Pi model error as a usage limit",
+    "uses the latest reset from Pi warnings on a terminal usage limit",
     Effect.gen(function* () {
+      yield* TestClock.setTime(LOCAL_NOON_MS);
       const { fake, thread } = yield* openPi();
       const turn = yield* thread.startTurn("Hello pi");
       yield* fake.takeRequest("prompt");
       yield* fake.emitAll(
-        pi.assistantError("You've hit your usage limit. Try again in ~15 min."),
+        pi.notify("Claude subscription rate limit reached (five_hour) — resets at 4:00:00 PM", {
+          notifyType: "warning",
+        }),
+        pi.notify("Subscription rate limit reached — resets at 3:00:00 PM", {
+          notifyType: "warning",
+        }),
+        pi.assistantError("You've hit your usage limit."),
         pi.settled(),
       );
       const terminal = yield* turn.awaitTerminal();
@@ -2676,8 +2691,7 @@ describe("PiAdapter", () => {
         return;
       }
       assert.equal(terminal.failure.class, "usage_limit");
-      const resetAt = terminal.failure.resetAt;
-      assert.isTrue(typeof resetAt === "string" && Number.isFinite(Date.parse(resetAt)));
+      assert.equal(terminal.failure.resetAt, LOCAL_FOUR_PM_ISO);
     }),
   );
 
