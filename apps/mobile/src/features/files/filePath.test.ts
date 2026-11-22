@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   fileRoutePathSegments,
+  isMarkdownPreviewFile,
   resolveFileLinkPath,
   resolveMarkdownFileLinkPath,
   resolveWorkspaceRelativeFilePath,
@@ -53,5 +54,11 @@ describe("resolveWorkspaceRelativeFilePath", () => {
     expect(resolveWorkspaceRelativeFilePath("/repo", "../other/main.ts")).toBeNull();
     expect(resolveWorkspaceRelativeFilePath("/repo", "/repo/../outside.txt")).toBeNull();
     expect(resolveWorkspaceRelativeFilePath(null, "/repo/main.ts")).toBeNull();
+  });
+});
+describe("isMarkdownPreviewFile", () => {
+  it("recognizes .mdc files case-insensitively", () => {
+    expect(isMarkdownPreviewFile(".cursor/rules/style.mdc")).toBe(true);
+    expect(isMarkdownPreviewFile("docs/draft#1.MDC")).toBe(true);
   });
 });

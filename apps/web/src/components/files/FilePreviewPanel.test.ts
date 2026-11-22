@@ -6,6 +6,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { remapFileCommentAnnotations } from "./fileCommentAnnotations";
 import { resolveEditorSelectedLineRange } from "./FileSelectionToolbar";
 import {
+  isMarkdownPreviewFile,
   resolveFilePreviewPath,
   shouldShowFileExplorer,
   workspaceAssetResource,
@@ -46,6 +47,18 @@ describe("file comment annotations", () => {
         },
       },
     ]);
+  });
+});
+
+describe("isMarkdownPreviewFile", () => {
+  it("recognizes markdown, MDC, and MDX files case-insensitively", () => {
+    expect(isMarkdownPreviewFile("README.md")).toBe(true);
+    expect(isMarkdownPreviewFile(".cursor/rules/guide.mdc")).toBe(true);
+    expect(isMarkdownPreviewFile(".cursor/rules/guide.MDC")).toBe(true);
+    expect(isMarkdownPreviewFile("docs/guide.MDX")).toBe(true);
+    expect(isMarkdownPreviewFile("docs/guide.MARKDOWN")).toBe(true);
+    expect(isMarkdownPreviewFile("docs/guide.mdown")).toBe(true);
+    expect(isMarkdownPreviewFile("docs/guide.mkd")).toBe(true);
   });
 });
 
