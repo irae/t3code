@@ -3,7 +3,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import ChatMarkdown from "~/components/ChatMarkdown";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
-import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
+import { formatMarkdownWithFrontmatterCodeBlock } from "@t3tools/shared/markdownFrontmatter";
 
 export function FileMarkdownPreview(props: {
   readonly cwd: string;
@@ -25,17 +25,25 @@ export function FileMarkdownPreview(props: {
     lastSeparator >= 0
       ? resolvePathLinkTarget(props.relativePath.slice(0, lastSeparator + 1), props.cwd)
       : props.cwd;
+  const { text, bodyOffset, offsetDelta } = formatMarkdownWithFrontmatterCodeBlock(props.text);
+  const onTaskListChange = props.onTaskListChange
+    ? ({ markerOffset, checked }: { readonly markerOffset: number; readonly checked: boolean }) => {
+        const sourceOffset = markerOffset + offsetDelta;
+        if (sourceOffset < bodyOffset) return;
+        props.onTaskListChange?.({ markerOffset: sourceOffset, checked });
+      }
+    : undefined;
 
   return (
     <ChatMarkdown
-      text={maskMarkdownFrontmatter(props.text)}
+      text={text}
       cwd={props.cwd}
       imageBaseDir={imageBaseDir}
       threadRef={props.threadRef}
       workspaceMutationId={props.workspaceMutationId}
       className={props.className ?? "mx-auto max-w-4xl px-6 py-5"}
       {...(props.extensions ? { extensions: props.extensions } : {})}
-      onTaskListChange={props.onTaskListChange}
+      onTaskListChange={onTaskListChange}
     />
   );
 }
